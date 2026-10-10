@@ -1,3 +1,9 @@
-### Keep in mind!
-- Weather station data for 'aws_obs_yadayada' has mutliple files missing data for may 31st. Usually only one hour of data is in use for that (00:00)
-- Same thing with last day of the year 31.12.20xx -> only has one hour (00:00) 
+# Opinnäytetyö 2026 Syksy
+
+### Structure
+backend -> API, communication with the deployed model
+data -> data files
+frontend -> simple frontend with stations you can click
+models -> finished models
+src -> data filtering, model training, evalution
+
