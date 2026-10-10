@@ -10,11 +10,9 @@ import requests
 
 BASE_URL = "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo"
 
-# Inclusive month range: 2023-01 through 2026-07
 START_YEAR, START_MONTH = 2023, 1
 END_YEAR, END_MONTH = 2026, 7
 
-# Relative to this file, so the script works from any working directory
 ROOT = Path(__file__).resolve().parents[2]  # src/data/ -> project root
 OUTPUT_PATH = ROOT / "data" / "raw" / "holidays" / f"korea_public_holidays_{START_YEAR}-{START_MONTH:02d}_{END_YEAR}-{END_MONTH:02d}.csv"
 
@@ -43,9 +41,7 @@ def fetch_month(service_key, year, month):
     try:
         data = resp.json()
     except ValueError:
-        # The API sometimes returns XML error bodies (e.g. bad key) even
-        # when _type=json was requested. Surface the raw text so it's
-        # obvious what went wrong instead of a cryptic JSON parse error.
+        # The API sometimes returns XML error bodies (e.g. bad key)
         raise RuntimeError(
             f"Non-JSON response for {year}-{month:02d}. Raw body:\n{resp.text[:500]}"
         )
