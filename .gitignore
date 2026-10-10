@@ -1,1 +1,3 @@
-/rawData/*
+/data/raw/*
+!/data/raw/README.md
+.venv
