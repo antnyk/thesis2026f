@@ -23,6 +23,7 @@ COLUMN_NAMES = {
     "역번호": "station_id",
     "역명": "station_name",
     "승하차": "direction",
+    "승하": "direction",  # 2019–2021 files use the shorter header
     "일계": "daily_total",
 }
 DIRECTION_NAMES = {"승차": "boarding", "하차": "alighting"}

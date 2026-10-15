@@ -3,3 +3,5 @@ numpy==2.5.3
 pandas==3.0.6
 requests==2.34.2
 python-dotenv==1.2.4
+xgboost-cpu==3.4.1 # for devices that DO NOT have gpu.
+scikit-learn==1.9.1
