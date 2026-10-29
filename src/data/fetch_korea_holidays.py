@@ -11,7 +11,7 @@ import requests
 BASE_URL = "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo"
 
 START_YEAR, START_MONTH = 2023, 1
-END_YEAR, END_MONTH = 2026, 7
+END_YEAR, END_MONTH = 2027, 12
 
 ROOT = Path(__file__).resolve().parents[2]  # src/data/ -> project root
 OUTPUT_PATH = ROOT / "data" / "raw" / "holidays" / f"korea_public_holidays_{START_YEAR}-{START_MONTH:02d}_{END_YEAR}-{END_MONTH:02d}.csv"

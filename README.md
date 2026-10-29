@@ -7,3 +7,5 @@
 - models -> finished models
 - src -> data filtering, model training, evalution
 
+# .env
+Data.go.kr service key as: DATA_GO_KR_SERVICE_KEY
