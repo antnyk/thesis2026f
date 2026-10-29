@@ -8,6 +8,7 @@ import pandas as pd
 HOLIDAY_COLUMNS = ["is_holiday", "holiday_name"]
 # Several holidays on the same day (2025-05-05 어린이날 + 부처님오신날): the first one found here wins
 NAME_PRIORITY = ["설날", "추석", "어린이날"]
+LUNAR_HOLIDAYS = ["설날", "추석"]
 
 def _coverage_from_filename(path):
     m = re.search(r"(\d{4})-(\d{2})_(\d{4})-(\d{2})", os.path.basename(path))
@@ -37,6 +38,23 @@ def _pick_name(names):
             return name
     return names.iloc[0]
 
+def _split_lunar(names):
+    """설날/추석 are a 3-day break (day before, the day itself, day after) that the source names all the same.
+
+    The day itself is the quietest: 0.32-0.40 of a normal day in 6 of the 7 breaks 2023-2026, the days
+    around it about 0.5-0.6. With one name the model learns the average and misses both, so the days
+    around it get their own name "<holiday> 연휴".
+    """
+    names = names.copy()
+    for holiday in LUNAR_HOLIDAYS:
+        days = names.index[names == holiday].to_series()
+        # A new break starts where the previous day isn't part of it
+        breaks = (days.diff() != pd.Timedelta(days=1)).cumsum()
+        for _, block in days.groupby(breaks):
+            mainDay = block.iloc[len(block) // 2]
+            names[block[block != mainDay].index] = f"{holiday} 연휴"
+    return names
+
 def load_holidays(data_dir, pattern="korea_public_holidays*.csv"):
     """Return one row per day over the months the files cover, holiday or not.
 
@@ -53,7 +71,7 @@ def load_holidays(data_dir, pattern="korea_public_holidays*.csv"):
     # For files that overlap
     raw = raw.drop_duplicates(subset=["date", "holiday_name"])
     # One name per day, so a day with two holidays doesn't become a name of its own
-    names = raw.groupby("date")["holiday_name"].agg(_pick_name)
+    names = _split_lunar(raw.groupby("date")["holiday_name"].agg(_pick_name))
 
     ranges = [_coverage_from_filename(f) for f in files]
     days = pd.date_range(min(s for s, _ in ranges), max(e for _, e in ranges), freq="D")

@@ -1,0 +1,177 @@
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use('Agg')  # only saving files, no window
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
+
+ROOT = Path(__file__).resolve().parents[2]  # src/evaluation/ -> project root
+REPORTS_DIR = ROOT / 'reports'
+FIGURES_DIR = REPORTS_DIR / 'figures'
+FIGURES_HEADING = '## Figures'
+
+sys.path.append(str(Path(__file__).resolve().parent))
+from metrics import latestModel, loadModel, loadData, baseline
+
+# Ordinary week (no holidays) and the 설날 week with the marathon Sunday 2026-02-22
+NORMAL_WEEK = ('2026-03-09', '2026-03-15')
+SEOLLAL_WEEK = ('2026-02-16', '2026-02-22')
+WEEKDAYS = ['ma', 'ti', 'ke', 'to', 'pe', 'la', 'su']
+
+# DejaVu Sans (the default) can't draw Hangul, the Korean font is used for station and holiday names
+plt.rcParams['font.family'] = ['DejaVu Sans', 'Noto Sans CJK KR']
+# Grid lines behind the bars, not on top of them
+plt.rcParams['axes.axisbelow'] = True
+
+def thousands(ax):
+    ax.yaxis.set_major_formatter(lambda x, _: f"{x / 1000:.0f}k")
+
+def actualVsPredicted(test, pred, target, start, end, title):
+    # 1 and 2: does the model follow the daily rhythm, all stations summed per hour
+    hourly = (test.assign(prediction=pred)
+              .groupby('datetime')[[target, 'prediction']].sum()
+              .loc[start:f'{end} 23:00'])
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    ax.plot(hourly.index, hourly[target], color='blue', linewidth=1.5, label="Toteutunut")
+    ax.plot(hourly.index, hourly['prediction'], color='red', linewidth=1.5, linestyle="--", label="Ennuste")
+
+    # Holiday names under the day, so the reader knows why a day looks different
+    names = test.groupby(test['datetime'].dt.normalize())['holiday_name'].first()
+    for day in pd.date_range(start, end):
+        if names.get(day, '') not in ('', None):
+            ax.text(day + pd.Timedelta(hours=14), 0, names[day], ha='center', va='bottom')
+
+    # A tick and the date for every day
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    ax.xaxis.set_major_formatter(lambda x, _: f"{WEEKDAYS[mdates.num2date(x).weekday()]} {mdates.num2date(x):%d.%m.}")
+    ax.set_title(f"{title}, {pd.Timestamp(start):%d.%m.} – {pd.Timestamp(end):%d.%m.%Y}")
+    ax.set_ylabel("Nousut + poistumiset per tunti")
+    thousands(ax)
+    ax.legend(loc="upper right")
+    ax.grid()
+    return fig
+
+def dailyError(test, pred, target):
+    # 3: are the errors random or clustered on holidays and events
+    daily = (test.assign(prediction=pred)
+             .groupby(test['datetime'].dt.normalize())
+             .agg(actual=(target, 'sum'), predicted=('prediction', 'sum'), holiday=('holiday_name', 'first')))
+    daily['errorPct'] = (daily['predicted'] - daily['actual']) / daily['actual'] * 100
+    isHoliday = daily['holiday'].fillna('') != ''
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    ax.bar(daily.index[~isHoliday], daily.loc[~isHoliday, 'errorPct'], color='blue', label="Tavallinen päivä")
+    ax.bar(daily.index[isHoliday], daily.loc[isHoliday, 'errorPct'], color='red', label="Pyhäpäivä")
+    ax.axhline(0, color='black', linewidth=0.8)
+
+    # Dates on the 1st and 15th of each month
+    ax.xaxis.set_major_locator(mdates.DayLocator(bymonthday=[1, 15]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%d.%m.'))
+    ax.set_title(f"Ennusteen virhe päivittäin, kaikki asemat, {daily.index.min():%d.%m.} – {daily.index.max():%d.%m.%Y}")
+    ax.set_ylabel("Virhe % (+ = ennuste liian suuri)")
+    ax.legend(loc="lower right")
+    ax.grid()
+    return fig
+
+def groupRMSE(test, pred, basePred, target, key):
+    # RMSE of each group over the whole test period, the same metric that chose the model in training
+    sq = pd.DataFrame({key: test[key].to_numpy(),
+                       'Malli': (test[target].to_numpy() - pred) ** 2,
+                       'Vertailutaso': (test[target].to_numpy() - basePred) ** 2})
+    return sq.groupby(key, observed=True)[['Malli', 'Vertailutaso']].mean() ** 0.5
+
+def period(test):
+    return f"{test['datetime'].min():%d.%m.} – {test['datetime'].max():%d.%m.%Y}"
+
+def rmseByHour(test, pred, basePred, target):
+    # 4: in which hours the model beats the baseline
+    byHour = groupRMSE(test, pred, basePred, target, 'hour')
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    byHour.plot.bar(ax=ax, color=['red', 'gray'], rot=0)
+    ax.set_title(f"RMSE tunneittain, kaikki asemat, {period(test)}")
+    ax.set_xlabel("Tunti")
+    ax.set_ylabel("RMSE (nousut + poistumiset per asema per tunti)")
+    ax.legend(loc="upper left")
+    ax.grid()
+    return fig
+
+def rmseByStation(test, pred, basePred, target, n=15):
+    # 5: the hardest stations for the model
+    byStation = groupRMSE(test, pred, basePred, target, 'station_id').nlargest(n, 'Malli')
+    names = test.drop_duplicates('station_id').set_index('station_id')['station_name']
+    byStation.index = [f"{names[s]} ({s})" for s in byStation.index]
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+    byStation.plot.barh(ax=ax, color=['red', 'gray'])
+    ax.invert_yaxis()  # worst at the top
+    ax.set_title(f"RMSE, {n} vaikeinta asemaa, {period(test)}")
+    ax.set_xlabel("RMSE (nousut + poistumiset per tunti)")
+    ax.legend(loc="lower right")
+    ax.grid()
+    return fig
+
+def featureImportance(model):
+    # 6: total gain = how much each feature's splits reduced the loss, summed over all trees, as % of the whole
+    gain = pd.Series(model.get_booster().get_score(importance_type='total_gain'))
+    share = (gain / gain.sum() * 100).sort_values(ascending=False)
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    sns.set_color_codes('deep')
+    sns.barplot(x=share.to_numpy(), y=share.index, ax=ax)
+    ax.bar_label(ax.containers[0], fmt='%.1f %%', padding=3)
+    ax.set_title("Piirteiden tärkeys (osuus kokonais-gainista)")
+    ax.set_xlabel("%")
+    ax.set_ylabel("")
+    ax.set_xlim(0, share.max() * 1.1)  # room for the percentage after the longest bar
+    ax.grid()
+    return fig
+
+def addToReport(reportPath, saved):
+    # Figures section at the end of metrics.py's report. An older one is replaced, so running again doesn't add a second
+    report = reportPath.read_text(encoding='utf-8').split(f'\n{FIGURES_HEADING}\n')[0].rstrip('\n')
+    # Paths relative to the report, it is in reports/ and the figures in reports/figures/
+    links = [f"![{title}]({out.relative_to(REPORTS_DIR).as_posix()})" for title, out in saved]
+    reportPath.write_text(f"{report}\n\n{FIGURES_HEADING}\n\n" + '\n\n'.join(links) + '\n', encoding='utf-8')
+
+def main():
+    path = latestModel()
+    model, meta = loadModel(path)
+    trainPart, test = loadData(meta)
+    target = meta['target']
+    pred = model.predict(test[meta['features']])
+    basePred = baseline(trainPart, test, target)
+
+    figures = {
+        'normal_week': actualVsPredicted(test, pred, target, *NORMAL_WEEK, "Toteutunut vs. ennuste, tavallinen viikko"),
+        'seollal_week': actualVsPredicted(test, pred, target, *SEOLLAL_WEEK, "Toteutunut vs. ennuste, 설날 ja maratonsunnuntai"),
+        'daily_error': dailyError(test, pred, target),
+        'rmse_by_hour': rmseByHour(test, pred, basePred, target),
+        'rmse_by_station': rmseByStation(test, pred, basePred, target),
+        'feature_importance': featureImportance(model),
+    }
+
+    # Model name in the file name, so every model keeps its own figures like its own report
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for name, fig in figures.items():
+        out = FIGURES_DIR / f'{path.stem}_{name}.png'
+        fig.savefig(out, dpi=150, bbox_inches='tight')
+        saved.append((fig.axes[0].get_title(), out))
+        plt.close(fig)
+        print(f"Saved {out.relative_to(ROOT)}")
+
+    reportPath = REPORTS_DIR / f'{path.stem}.md'
+    if reportPath.exists():
+        addToReport(reportPath, saved)
+        print(f"Added the figures to {reportPath.relative_to(ROOT)}")
+    else:
+        print(f"No report {reportPath.relative_to(ROOT)} yet, run src/evaluation/metrics.py first to get the figures in it")
+
+
+if __name__ == "__main__":
+    main()
