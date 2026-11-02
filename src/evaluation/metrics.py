@@ -12,10 +12,9 @@ MODEL_DIR = ROOT / 'models'
 REPORTS_DIR = ROOT / 'reports'
 
 sys.path.append(str(ROOT / 'src' / 'processing'))
-sys.path.append(str(ROOT / 'src' / 'training'))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features
-from train import createFeatures
+from features import createFeatures
 
 def latestModel():
     # Only xgb_metro_YYYYMMDD_HHMMSS.ubj/.json, not the _meta/_test files
@@ -36,13 +35,11 @@ def loadModel(path):
 def loadData(meta):
     df = clean_metro(load_metro(ROOT / 'data' / 'raw' / 'stationsUsage'))
     df = add_holiday_features(df, load_holidays(ROOT / 'data' / 'raw' / 'holidays'))
-    df = createFeatures(df)
+    # Same categories as in training, otherwise the category codes don't match the model
+    df = createFeatures(df, meta['categories'])
     # Training years are only needed for the baseline
     trainPart = df[(df['datetime'] >= meta['trainStart']) & (df['datetime'] < meta['testStart'])]
     test = df[df['datetime'] >= meta['testStart']].copy()
-    # Same categories as in training, otherwise the category codes don't match the model
-    for c, cats in meta['categories'].items():
-        test[c] = pd.Categorical(test[c], categories=cats)
     return trainPart, test
 
 def baseline(trainPart, test, target):

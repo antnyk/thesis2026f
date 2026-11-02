@@ -13,10 +13,8 @@ MODEL_DIR = ROOT / 'models'
 sys.path.append(str(ROOT / 'src' / 'processing'))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features
+from features import FEATURES as features, TARGET as target, CATEGORICAL, createFeatures
 
-# training and test set features
-features = ['station_id', 'hour', 'dayofweek', 'month', 'is_holiday', 'holiday_name']
-target = 'total'
 evalMetrics = ['rmse']
 N_TRIALS = 2 # usually 100, for testing set to low
 
@@ -25,19 +23,6 @@ TRAIN_START = '2023-01-01'
 TEST_START = '2026-01-01'
 # 2023 and 2024 for training and 2025 for validation, so Optuna never sees the 2026 test set
 VALID_START = '2025-01-01'
-
-def createFeatures(ourDataFrame):
-    # making hour, dayofweek, month categories
-    ourDataFrame['hour'] = ourDataFrame['datetime'].dt.hour
-    ourDataFrame['dayofweek'] = ourDataFrame['datetime'].dt.dayofweek
-    ourDataFrame['month'] = ourDataFrame['datetime'].dt.month
-    # Catecorizing station_name and holiday_name -> Categories are treated differently from numbers in XGBoost
-    ourDataFrame['station_id'] = ourDataFrame['station_id'].astype('category')
-    ourDataFrame['holiday_name'] = ourDataFrame['holiday_name'].astype('category')
-    # Picking dates only after 2023-01-01
-    ourDataFrame = ourDataFrame[ourDataFrame['datetime'] >= TRAIN_START]
-
-    return ourDataFrame
 
 def makeObjective(train, fitMask):
     prX_train, pry_train = train.loc[fitMask, features], train.loc[fitMask, target]
@@ -111,7 +96,7 @@ def main():
     meta = {
         'features': features,
         'target': target,
-        'categories': {c: train[c].cat.categories.tolist() for c in ['station_id', 'holiday_name']},
+        'categories': {c: train[c].cat.categories.tolist() for c in CATEGORICAL},
         'trainStart': TRAIN_START,
         'testStart': TEST_START,
         'bestParams': study.best_params,
