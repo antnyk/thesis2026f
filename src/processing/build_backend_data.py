@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]  # src/processing/ -> project root
 sys.path.append(str(ROOT / "src" / "processing"))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features
+from busyness import build_usual
 
 OSM_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_stations.json"
 OUTPUT_DIR = ROOT / "backend" / "app" / "data"
@@ -19,17 +20,6 @@ OUTPUT_DIR = ROOT / "backend" / "app" / "data"
 OPERATOR = "대구교통공사"
 # The metro data still has the old names, OpenStreetMap the current ones
 RENAMED = {"대공원": "수성알파시티", "어린이회관": "어린이세상"}
-
-# "Usual" = an ordinary day over the latest 12 months of data, so it is the current normal level
-USUAL_MONTHS = 12
-# One-off events left out of "usual". Baseball stays in: home games are a normal part of 대공원's season
-# and the model's predictions include them too, so leaving them out would make 대공원 look busier all season
-EVENT_DAYS = {
-    "2023-08-10": "Typhoon Khanun, whole network at 59 % of a normal day",
-    "2025-02-08": "Rally at 동대구역, about 52,000 people",
-    "2025-02-23": "Daegu Marathon, 대공원 / 대구스타디움",
-    "2026-02-22": "Daegu Marathon, 대공원 / 대구스타디움",
-}
 
 def _base_name(name):
     # 반월당1 / 반월당2 -> 반월당, 동대구역 -> 동대구
@@ -77,23 +67,6 @@ def build_stations(df, osm):
                      "line": line, "lat": round(m["lat"], 6), "lon": round(m["lon"], 6)})
     return pd.DataFrame(rows)
 
-def build_usual(df):
-    end = df["datetime"].max().normalize() + pd.Timedelta(days=1)
-    start = end - pd.DateOffset(months=USUAL_MONTHS)
-    day = df["datetime"].dt.normalize()
-    ordinary = ((df["datetime"] >= start) & ~df["is_holiday"]
-                & ~day.isin(pd.to_datetime(list(EVENT_DAYS))))
-    part = df[ordinary]
-    # Mean, like the model's predictions, so prediction / usual compares like with like
-    usual = (part.groupby([part["station_id"], part["datetime"].dt.dayofweek.rename("dayofweek"),
-                           part["datetime"].dt.hour.rename("hour")])["total"]
-             .agg(usual="mean", days="count")
-             .reset_index())
-    usual["usual"] = usual["usual"].round(1)
-    print(f"usual.csv: ordinary days {start.date()} .. {(end - pd.Timedelta(days=1)).date()}, "
-          f"{part['datetime'].dt.normalize().nunique()} days")
-    return usual
-
 def main():
     df = clean_metro(load_metro(ROOT / "data" / "raw" / "stationsUsage"))
     df = add_holiday_features(df, load_holidays(ROOT / "data" / "raw" / "holidays"))
@@ -104,6 +77,7 @@ def main():
     stations.to_csv(OUTPUT_DIR / "stations.csv", index=False)
     print(f"stations.csv: {len(stations)} stations")
 
+    # Latest 12 months, so "usual" is the current normal level
     usual = build_usual(df)
     usual.to_csv(OUTPUT_DIR / "usual.csv", index=False)
     print(f"usual.csv: {len(usual)} rows, fewest days behind a value: {usual['days'].min()}")
