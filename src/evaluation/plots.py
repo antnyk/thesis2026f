@@ -5,6 +5,7 @@ import matplotlib
 matplotlib.use('Agg')  # only saving files, no window
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
 
@@ -15,6 +16,7 @@ FIGURES_HEADING = '## Figures'
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from metrics import latestModel, loadModel, loadData, baseline
+from busyness import build_usual, LIMITS, MIN_USUAL
 
 # Ordinary week (no holidays) and the 설날 week with the marathon Sunday 2026-02-22
 NORMAL_WEEK = ('2026-03-09', '2026-03-15')
@@ -131,6 +133,37 @@ def featureImportance(model):
     ax.grid()
     return fig
 
+def ratioHistogram(trainPart, test, pred, target, testStart, holidays):
+    # 7 and 8: how far from usual the hours really are, and where the label limits cut
+    usual = build_usual(trainPart, end=testStart)
+    keys = ['station_id', 'dayofweek', 'hour']
+    part = test.assign(prediction=pred).join(usual.set_index(keys)['usual'], on=keys)
+    # Same hours as in the label test of metrics.py, quiet hours are always "usual"
+    part = part[part['usual'] >= MIN_USUAL]
+    isHoliday = part['holiday_name'].astype(str).replace('nan', '') != ''
+    part = part[isHoliday] if holidays else part[~isHoliday]
+
+    # % of station-hours, everything over 2x usual in the last bar
+    bins = np.arange(0, 2.02, 0.02)
+    weights = np.full(len(part), 100 / len(part))
+    fig, ax = plt.subplots(figsize=(12, 4))
+    ax.hist((part[target] / part['usual']).clip(upper=2), bins=bins, weights=weights,
+            color='blue', alpha=0.5, label="Toteutunut")
+    ax.hist((part['prediction'] / part['usual']).clip(upper=2), bins=bins, weights=weights,
+            histtype='step', color='red', linewidth=1.5, label="Ennuste")
+    for limit in LIMITS:
+        ax.axvline(limit, color='black', linestyle='--', linewidth=1)
+    ax.text(LIMITS[0], ax.get_ylim()[1] * 0.95, "vähemmän  ", ha='right', va='top')
+    ax.text(LIMITS[1], ax.get_ylim()[1] * 0.95, "  vilkkaampi", ha='left', va='top')
+
+    days = "pyhäpäivät" if holidays else "tavalliset päivät"
+    ax.set_title(f"Matkustajat suhteessa tavalliseen, {days}, {period(test)}")
+    ax.set_xlabel("Matkustajat / tavallinen (sama asema, viikonpäivä ja tunti)")
+    ax.set_ylabel("% asema-tunneista")
+    ax.legend(loc="upper right")
+    ax.grid()
+    return fig
+
 def addToReport(reportPath, saved):
     # Figures section at the end of metrics.py's report. An older one is replaced, so running again doesn't add a second
     report = reportPath.read_text(encoding='utf-8').split(f'\n{FIGURES_HEADING}\n')[0].rstrip('\n')
@@ -153,6 +186,8 @@ def main():
         'rmse_by_hour': rmseByHour(test, pred, basePred, target),
         'rmse_by_station': rmseByStation(test, pred, basePred, target),
         'feature_importance': featureImportance(model),
+        'ratio_ordinary': ratioHistogram(trainPart, test, pred, target, meta['testStart'], holidays=False),
+        'ratio_holidays': ratioHistogram(trainPart, test, pred, target, meta['testStart'], holidays=True),
     }
 
     # Model name in the file name, so every model keeps its own figures like its own report
