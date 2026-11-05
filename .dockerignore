@@ -1,0 +1,11 @@
+# Everything out, then only what the image needs back in. Keeps .venv, raw data and the other models
+# (about 500 MB) out of the build. The model line must match ARG MODEL in the Dockerfile
+*
+!backend/requirements.txt
+!backend/app/
+!src/processing/features.py
+!src/processing/busyness.py
+!src/processing/holiday_data.py
+!models/xgb_metro_20261104_062850.ubj
+!models/xgb_metro_20261104_062850_meta.json
+**/__pycache__
