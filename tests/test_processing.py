@@ -1,0 +1,97 @@
+"""Unit tests for the processing code: small hand-made inputs, no raw data or model needed.
+
+Run from the project root:  uv run pytest tests -v
+"""
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from busyness import LIMITS, MIN_USUAL, busyness_label
+from features import createFeatures
+from holiday_data import _split_lunar, load_holidays
+from metro_data import clean_metro
+
+BACKEND_DATA = Path(__file__).resolve().parents[1] / "backend" / "app" / "data"
+
+# --- busyness_label --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("riders, expected", [
+    (79, "less"),     # ratio 0.79
+    (80, "usual"),    # exactly the lower limit is still usual
+    (100, "usual"),
+    (120, "usual"),   # exactly the upper limit is still usual
+    (121, "busier"),  # ratio 1.21
+])
+def test_label_limits(riders, expected):
+    assert LIMITS == (0.80, 1.20), "the limits changed, update these test cases"
+    assert busyness_label([riders], [100])[0] == expected
+
+def test_quiet_hours_are_always_usual():
+    # Under MIN_USUAL riders the ratio jumps around, so no label even at 3x usual
+    assert busyness_label([3 * (MIN_USUAL - 1)], [MIN_USUAL - 1])[0] == "usual"
+    assert busyness_label([3 * MIN_USUAL], [MIN_USUAL])[0] == "busier"
+
+def test_missing_usual_is_usual():
+    assert busyness_label([500], [np.nan])[0] == "usual"
+
+# --- clean_metro -----------------------------------------------------------------------------
+
+def rows(*pairs):
+    return pd.DataFrame([(pd.Timestamp(t), s) for t, s in pairs], columns=["datetime", "station_id"])
+
+def kept(df):
+    return set(zip(clean_metro(df)["datetime"].dt.strftime("%Y-%m-%d"), clean_metro(df)["station_id"]))
+
+def test_rotated_days_dropped():
+    df = rows(("2025-11-02 08:00", 1460), ("2025-11-20 08:00", 1490), ("2026-09-02 08:00", 1470),
+              ("2026-09-20 08:00", 1480))
+    assert kept(df) == set()
+
+def test_rotation_rule_keeps_everything_else():
+    df = rows(("2025-10-02 08:00", 1460),  # before the rotation started
+              ("2025-10-20 08:00", 1490),
+              ("2026-01-21 08:00", 1460),  # not the 2nd or 20th
+              ("2026-01-20 08:00", 1350),  # 동대구역, not one of the four
+              ("2026-01-20 08:00", 1450))  # 각산, next to 안심 but not rotated
+    assert kept(df) == {("2025-10-02", 1460), ("2025-10-20", 1490), ("2026-01-21", 1460),
+                        ("2026-01-20", 1350), ("2026-01-20", 1450)}
+
+def test_line_1_extension_start():
+    # The three new stations before they opened, and 안심 before the extension changed it
+    df = rows(("2024-12-30 08:00", 1470), ("2025-01-01 08:00", 1470),
+              ("2024-12-20 08:00", 1460), ("2024-12-21 08:00", 1460))
+    assert kept(df) == {("2025-01-01", 1470), ("2024-12-21", 1460)}
+
+# --- holidays --------------------------------------------------------------------------------
+
+def test_split_lunar_middle_day_keeps_the_name():
+    names = pd.Series(["설날", "설날", "설날", "", "추석", "추석", "추석", "어린이날"],
+                      index=pd.to_datetime(["2026-02-16", "2026-02-17", "2026-02-18", "2026-03-10",
+                                            "2026-09-24", "2026-09-25", "2026-09-26", "2026-05-05"]))
+    out = _split_lunar(names)
+    assert out.tolist() == ["설날 연휴", "설날", "설날 연휴", "", "추석 연휴", "추석", "추석 연휴", "어린이날"]
+
+def test_holiday_file_2026():
+    # The holiday file the API uses: 설날 2026-02-17 and 추석 2026-09-25 are the main days
+    h = load_holidays(BACKEND_DATA).set_index("date")["holiday_name"]
+    assert h["2026-02-17"] == "설날"
+    assert h["2026-02-16"] == h["2026-02-18"] == "설날 연휴"
+    assert h["2026-09-25"] == "추석"
+    assert h["2026-11-10"] == ""
+
+# --- createFeatures --------------------------------------------------------------------------
+
+def test_calendar_features():
+    df = pd.DataFrame({"datetime": [pd.Timestamp("2026-11-10 08:00")], "station_id": [1350],
+                       "is_holiday": [False], "holiday_name": [""]})
+    out = createFeatures(df)
+    assert (out["hour"][0], out["dayofweek"][0], out["month"][0]) == (8, 1, 11)  # Tuesday = 1
+
+def test_unknown_category_becomes_missing():
+    df = pd.DataFrame({"datetime": [pd.Timestamp("2026-11-10 08:00")] * 2, "station_id": [1350, 9999],
+                       "is_holiday": [False, False], "holiday_name": ["", ""]})
+    with pytest.warns(UserWarning, match="never saw"):
+        out = createFeatures(df, {"station_id": [1350], "holiday_name": [""]})
+    assert out["station_id"].isna().tolist() == [False, True]

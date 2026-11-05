@@ -1,8 +1,9 @@
-"""Build the small static tables the backend API needs: stations.csv and usual.csv.
+"""Build the small static tables the backend API needs: stations.csv, usual.csv and the holiday file.
 
 Run src/data/fetch_station_coords.py first, it downloads the station coordinates.
 """
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -11,10 +12,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]  # src/processing/ -> project root
 sys.path.append(str(ROOT / "src" / "processing"))
 from metro_data import load_metro, clean_metro
-from holiday_data import load_holidays, add_holiday_features
+from holiday_data import load_holidays, add_holiday_features, _coverage_from_filename
 from busyness import build_usual
 
 OSM_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_stations.json"
+HOLIDAY_DIR = ROOT / "data" / "raw" / "holidays"
 OUTPUT_DIR = ROOT / "backend" / "app" / "data"
 
 OPERATOR = "대구교통공사"
@@ -67,9 +69,19 @@ def build_stations(df, osm):
                      "line": line, "lat": round(m["lat"], 6), "lon": round(m["lon"], 6)})
     return pd.DataFrame(rows)
 
+def copy_holidays():
+    # The API needs the holiday calendar for future days: the file that reaches furthest,
+    # and older copies removed so the API never reads two different versions
+    newest = max(HOLIDAY_DIR.glob("korea_public_holidays*.csv"), key=lambda f: _coverage_from_filename(f)[1])
+    for old in OUTPUT_DIR.glob("korea_public_holidays*.csv"):
+        if old.name != newest.name:
+            old.unlink()
+    shutil.copy2(newest, OUTPUT_DIR / newest.name)
+    return newest.name
+
 def main():
     df = clean_metro(load_metro(ROOT / "data" / "raw" / "stationsUsage"))
-    df = add_holiday_features(df, load_holidays(ROOT / "data" / "raw" / "holidays"))
+    df = add_holiday_features(df, load_holidays(HOLIDAY_DIR))
     df = df[df["datetime"] >= "2023-01-01"]
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -81,6 +93,7 @@ def main():
     usual = build_usual(df)
     usual.to_csv(OUTPUT_DIR / "usual.csv", index=False)
     print(f"usual.csv: {len(usual)} rows, fewest days behind a value: {usual['days'].min()}")
+    print(f"holidays: {copy_holidays()}")
     print(f"Wrote {OUTPUT_DIR.relative_to(ROOT)}")
 
 
