@@ -1,14 +1,48 @@
-import { MapContainer, TileLayer } from 'react-leaflet'
+import { useMemo } from 'react'
+import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet'
 import { LatLngBounds } from 'leaflet'
 import { StationMarker } from './components/StationMarker'
+import type { StationPart } from './components/StationMarker'
 import { MarkerScale } from './components/MarkerScale'
+import { useLines, useStations } from './hooks/useStations'
+import { useKoreaHour } from './hooks/useKoreaHour'
+import { useNetwork } from './hooks/useNetwork'
+import { toMapStations } from './stations'
 import { LINE_COLORS } from './styles/colors'
+import type { StationState } from './styles/colors'
+import { FIRST_HOUR } from './time'
 import './App.css'
 
 // Daegu metro area with some margin
 const DAEGU_BOUNDS = new LatLngBounds([35.70, 128.28], [36.09, 128.92])
 
+const pad = (hour: number) => String(hour).padStart(2, '0')
+
 function App() {
+  const stations = useStations()
+  const lines = useLines()
+  const { date, hour } = useKoreaHour()
+  const network = useNetwork(date, hour)
+
+  // Transfer stations merged into one marker, recomputed only when the stations change
+  const mapStations = useMemo(
+    () => (stations.status === 'ready' ? toMapStations(stations.data) : []),
+    [stations],
+  )
+
+  // station_id -> what its ring shows this hour. Closed at night; usual (white) while the hour is still loading
+  const stateOf = useMemo(() => {
+    const labels = new Map<number, StationState>()
+    if (network.status === 'ready') {
+      for (const s of network.network.stations) labels.set(s.station_id, s.label)
+    }
+    return (stationId: number): StationState =>
+      network.status === 'closed' ? 'closed' : labels.get(stationId) ?? 'usual'
+  }, [network])
+
+  const hourText = `${date} ${pad(hour)}:00–${pad((hour + 1) % 24)}:00 KST`
+  const holiday = network.status === 'ready' && network.network.holiday ? ` · ${network.network.holiday}` : ''
+
   return (
     <div className="app">
       <MapContainer
@@ -24,21 +58,42 @@ function App() {
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MarkerScale />
-        {/* Test points for all three states: usual, busier, less, and a transfer station with line 1 quieter and line 2 busier */}
-        {/* Line 1 (red) side by side: 신천 usual, 동대구역 busier, 동구청 less */}
-        <StationMarker center={[35.874622, 128.617565]} parts={[{ color: LINE_COLORS[1] }]} label="신천 / Sincheon" />
-        <StationMarker center={[35.8797, 128.6286]} parts={[{ color: LINE_COLORS[1], busyness: 'busier' }]} label="동대구역 / Dongdaegu" />
-        <StationMarker center={[35.884406, 128.632217]} parts={[{ color: LINE_COLORS[1], busyness: 'less' }]} label="동구청 / Dong-gu Office" />
-        <StationMarker center={[35.84263, 128.680265]} parts={[{ color: LINE_COLORS[2], busyness: 'busier' }]} label="수성알파시티 / Suseong Alpha City" />
-        <StationMarker center={[35.840845, 128.704979]} parts={[{ color: LINE_COLORS[2], busyness: 'less' }]} label="신매 / Sinmae" />
-        <StationMarker
-          center={[35.865511, 128.59341]}
-          parts={[{ color: LINE_COLORS[1], busyness: 'less' }, { color: LINE_COLORS[2], busyness: 'busier' }]}
-          label="반월당 / Banwoldang"
-        />
+        {/* The line routes under the stations, in each line's colour. Leaflet draws them in the overlay pane,
+            which sits below the markers, so the stations always stay on top */}
+        {lines.status === 'ready' && (
+          <GeoJSON
+            data={lines.data}
+            style={(feature) => ({
+              color: LINE_COLORS[feature?.properties.line] ?? feature?.properties.colour,
+              weight: 4,
+              opacity: 0.85,
+            })}
+            interactive={false}
+          />
+        )}
+        {mapStations.map((s) => (
+          <StationMarker
+            key={s.key}
+            center={[s.lat, s.lon]}
+            // One part per line, each with its own busyness (a transfer station has a prediction per line)
+            parts={s.lines.map((line) => ({ color: LINE_COLORS[line.line], busyness: stateOf(line.station_id) })) as [StationPart] | [StationPart, StationPart]}
+            label={s.label}
+          />
+        ))}
       </MapContainer>
 
-      <footer className="footer">Daegu Subway Usage</footer>
+      <footer className="footer">
+        {stations.status === 'loading' && 'Loading stations…'}
+        {stations.status === 'error' && `Could not load the stations: ${stations.message}`}
+        {stations.status === 'ready' && (
+          <>
+            {network.status === 'closed' && `Metro not running · opens at ${pad(FIRST_HOUR)}:00 KST`}
+            {network.status === 'loading' && `Loading predictions for ${hourText}…`}
+            {network.status === 'error' && `Could not load the predictions: ${network.message}`}
+            {network.status === 'ready' && `Predicted busyness · ${hourText}${holiday}`}
+          </>
+        )}
+      </footer>
     </div>
   )
 }

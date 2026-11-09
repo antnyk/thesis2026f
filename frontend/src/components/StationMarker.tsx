@@ -3,12 +3,12 @@ import { Marker, Tooltip } from 'react-leaflet'
 import { divIcon } from 'leaflet'
 import type { LatLngExpression } from 'leaflet'
 import { BUSYNESS_STYLE } from '../styles/colors'
-import type { BusynessLabel } from '../styles/colors'
+import type { StationState } from '../styles/colors'
 
 // One line at the station: its colour in the centre, and how busy it is
 export type StationPart = {
   color: string
-  busyness?: BusynessLabel // usual by default
+  busyness?: StationState // usual by default
 }
 
 type Props = {
@@ -29,13 +29,16 @@ const GAP = 1 // space between the two dots in a capsule
 const WHITE = '#fff'
 const BLACK = '#000'
 
-// A dot: the white ring with a thin black outline on its edge, the line colour in the centre.
+// A dot: the ring with a thin black outline on its edge, the line colour in the centre.
+// The ring is white for usual, tinted red or blue for busier and less, and solid black when closed.
+// The tint stops at the outline's inner edge and the line colour is drawn over it, so only the ring takes the colour
 function dot(cx: number, cy: number, r: number, part: StationPart) {
+  const ring = part.busyness === 'closed' ? BUSYNESS_STYLE.closedColor : WHITE
   const tint =
     part.busyness === 'busier' ? BUSYNESS_STYLE.busierColor
     : part.busyness === 'less' ? BUSYNESS_STYLE.lessColor
     : null
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${WHITE}" stroke="${BLACK}" stroke-width="${LINE}"/>
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ring}" stroke="${BLACK}" stroke-width="${LINE}"/>
     ${tint ? `<circle cx="${cx}" cy="${cy}" r="${r - LINE / 2}" fill="${tint}" fill-opacity="${BUSYNESS_STYLE.tintOpacity}"/>` : ''}
     <circle cx="${cx}" cy="${cy}" r="${RADIUS}" fill="${part.color}"/>`
 }

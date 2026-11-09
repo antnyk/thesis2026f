@@ -12,5 +12,9 @@ export type BusynessLabel = 'less' | 'usual' | 'busier'
 export const BUSYNESS_STYLE = {
   busierColor: '#EF4444', // red
   lessColor: '#3B82F6', // blue
-  tintOpacity: 0.55, 
+  tintOpacity: 0.55,
+  closedColor: '#000000', // the ring when the metro isn't running (00:00-05:00), a solid colour, not a tint
 }
+
+// What a station's ring shows: a busyness label from the API, or closed when the metro isn't running
+export type StationState = BusynessLabel | 'closed'
