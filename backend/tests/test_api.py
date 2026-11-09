@@ -28,6 +28,17 @@ def test_stations(client):
     for s in stations:
         assert 35.7 < s["lat"] < 36.0 and 128.4 < s["lon"] < 128.9, s
 
+def test_lines(client):
+    r = client.get("/lines")
+    assert r.status_code == 200
+    assert "max-age" in r.headers["cache-control"]
+    lines = r.json()["features"]
+    # The three lines in their official colours, each with a route
+    assert {l["properties"]["line"]: l["properties"]["colour"] for l in lines} == \
+           {1: "#D93F5C", 2: "#00AA80", 3: "#FFB100"}
+    for l in lines:
+        assert l["geometry"]["type"] == "MultiLineString" and l["geometry"]["coordinates"]
+
 def test_predict_one_day(client):
     r = client.get("/predict", params={"station_id": DONGDAEGU, "date": ORDINARY_DAY})
     assert r.status_code == 200

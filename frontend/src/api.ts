@@ -1,9 +1,17 @@
-// Calls to the backend API (FastAPI on Cloud Run). The types match the backend's response models
 import type { FeatureCollection, MultiLineString } from 'geojson'
 import type { BusynessLabel } from './styles/colors'
 
-// The API's address: VITE_API_URL in .env, the Cloud Run service by default
-export const API_URL = import.meta.env.VITE_API_URL ?? 'https://metro-api-w6cs4dlznq-an.a.run.app'
+// The API's address, only from VITE_API_URL (frontend/.env.local).
+function apiUrl() {
+  const url = import.meta.env.VITE_API_URL
+  if (!url) {
+    throw new Error('VITE_API_URL is not set: copy frontend/.env.example to frontend/.env.local and fill in the API address')
+  }
+  // Without a slash at the end, the paths below add their own
+  return url.replace(/\/+$/, '')
+}
+
+export const API_URL = apiUrl()
 
 // GET /stations, one row per station_id. A transfer station has one row per line
 export type Station = {
@@ -31,6 +39,21 @@ export type StationPrediction = {
   predicted: number // riders that hour, boardings + alightings
   usual: number | null // null when there's no usual value for that hour
   label: BusynessLabel
+}
+
+// GET /predict: one station's whole day, hours 5..23
+export type HourPrediction = {
+  hour: number
+  predicted: number
+  usual: number | null
+  label: BusynessLabel
+}
+
+export type StationDay = {
+  station_id: number
+  date: string
+  holiday: string | null
+  hours: HourPrediction[]
 }
 
 export type NetworkHour = {
@@ -61,4 +84,8 @@ export function fetchLines(signal?: AbortSignal) {
 
 export function fetchNetwork(date: string, hour: number, signal?: AbortSignal) {
   return get<NetworkHour>(`/network?date=${date}&hour=${hour}`, signal)
+}
+
+export function fetchStationDay(stationId: number, date: string, signal?: AbortSignal) {
+  return get<StationDay>(`/predict?station_id=${stationId}&date=${date}`, signal)
 }

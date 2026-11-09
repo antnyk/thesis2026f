@@ -1,2 +1,3 @@
 backend/app/data/usual.csv linguist-generated=true
 backend/app/data/stations.csv linguist-generated=true
+backend/app/data/metro_lines.geojson linguist-generated=true

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { Marker, Tooltip } from 'react-leaflet'
 import { divIcon } from 'leaflet'
 import type { LatLngExpression } from 'leaflet'
@@ -16,6 +17,8 @@ type Props = {
   // One part for an ordinary station, two for a transfer station (top and bottom, in line order)
   parts: [StationPart] | [StationPart, StationPart]
   label: string
+  // Shown inside the marker, e.g. a <Popup> that opens when the station is clicked
+  children?: ReactNode
 }
 
 // Sizes in pixels
@@ -67,7 +70,7 @@ function shape(parts: Props['parts']): [number, number, string] {
 
 // A station as a small SVG icon (divIcon). Marker's default icon images break with Vite,
 // and a CircleMarker can't draw the capsule. The SVG is built from the data, so it updates when the busyness changes
-export function StationMarker({ center, parts, label }: Props) {
+export function StationMarker({ center, parts, label, children }: Props) {
   // A new icon only when a colour or busyness changes, not on every render. parts is a new array
   // on every render, so the memo goes by its values as a string
   const key = JSON.stringify(parts)
@@ -89,6 +92,7 @@ export function StationMarker({ center, parts, label }: Props) {
   return (
     <Marker position={center} icon={icon}>
       <Tooltip direction="top">{label}</Tooltip>
+      {children}
     </Marker>
   )
 }

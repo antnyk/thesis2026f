@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { GeoJSON, MapContainer, TileLayer } from 'react-leaflet'
+import { GeoJSON, MapContainer, Popup, TileLayer } from 'react-leaflet'
 import { LatLngBounds } from 'leaflet'
 import { StationMarker } from './components/StationMarker'
 import type { StationPart } from './components/StationMarker'
 import { MarkerScale } from './components/MarkerScale'
+import { StationPopup } from './components/StationPopup'
 import { useLines, useStations } from './hooks/useStations'
 import { useKoreaHour } from './hooks/useKoreaHour'
 import { useNetwork } from './hooks/useNetwork'
@@ -78,7 +79,13 @@ function App() {
             // One part per line, each with its own busyness (a transfer station has a prediction per line)
             parts={s.lines.map((line) => ({ color: LINE_COLORS[line.line], busyness: stateOf(line.station_id) })) as [StationPart] | [StationPart, StationPart]}
             label={s.label}
-          />
+          >
+            {/* Opens on click. Its content only renders while open, so a station's day is fetched when it's clicked.
+                Wide enough for a transfer station's two cards */}
+            <Popup className="station-popup-frame" maxWidth={600}>
+              <StationPopup lines={s.lines} date={date} hour={hour} />
+            </Popup>
+          </StationMarker>
         ))}
       </MapContainer>
 

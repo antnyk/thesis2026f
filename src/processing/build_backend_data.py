@@ -1,6 +1,8 @@
-"""Build the small static tables the backend API needs: stations.csv, usual.csv and the holiday file.
+"""Build the small static tables the backend API needs: stations.csv, usual.csv, metro_lines.geojson
+and the holiday file.
 
-Run src/data/fetch_station_coords.py first, it downloads the station coordinates.
+Run src/data/fetch_station_coords.py and src/data/fetch_metro_lines.py first, they download the
+station coordinates and the line routes from OpenStreetMap.
 """
 import json
 import shutil
@@ -16,6 +18,7 @@ from holiday_data import load_holidays, add_holiday_features, _coverage_from_fil
 from busyness import build_usual
 
 OSM_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_stations.json"
+OSM_LINES_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_lines.json"
 HOLIDAY_DIR = ROOT / "data" / "raw" / "holidays"
 OUTPUT_DIR = ROOT / "backend" / "app" / "data"
 
@@ -69,6 +72,34 @@ def build_stations(df, osm):
                      "line": line, "lat": round(m["lat"], 6), "lon": round(m["lon"], 6)})
     return pd.DataFrame(rows)
 
+def build_lines(path):
+    """The three metro lines as GeoJSON for the map: one feature per line with its OSM colour.
+
+    OSM has two route relations per line, one for each direction. Their track pieces (way members
+    with an empty role, the stops are nodes) are put together, each piece once, as a MultiLineString.
+    """
+    with open(path, encoding="utf-8") as f:
+        routes = [e for e in json.load(f)["elements"] if e["tags"].get("name", "").startswith("대구 도시철도")]
+    features = []
+    for ref in sorted({r["tags"]["ref"] for r in routes}, key=int):
+        directions = [r for r in routes if r["tags"]["ref"] == ref]
+        pieces = {}
+        for route in directions:
+            for m in route["members"]:
+                if m["type"] == "way" and m["role"] == "" and "geometry" in m:
+                    # GeoJSON order is [lon, lat]
+                    pieces[m["ref"]] = [[round(p["lon"], 6), round(p["lat"], 6)] for p in m["geometry"]]
+        tags = directions[0]["tags"]
+        features.append({
+            "type": "Feature",
+            "properties": {"line": int(ref), "name": tags["name"], "name_en": tags.get("name:en", ""),
+                           "colour": tags.get("colour", "")},
+            "geometry": {"type": "MultiLineString", "coordinates": list(pieces.values())},
+        })
+    if [f["properties"]["line"] for f in features] != [1, 2, 3]:
+        raise ValueError(f"Expected lines 1, 2 and 3 in {path}, got {[f['properties']['line'] for f in features]}")
+    return {"type": "FeatureCollection", "features": features}
+
 def copy_holidays():
     # The API needs the holiday calendar for future days: the file that reaches furthest,
     # and older copies removed so the API never reads two different versions
@@ -93,6 +124,13 @@ def main():
     usual = build_usual(df)
     usual.to_csv(OUTPUT_DIR / "usual.csv", index=False)
     print(f"usual.csv: {len(usual)} rows, fewest days behind a value: {usual['days'].min()}")
+    lines = build_lines(OSM_LINES_PATH)
+    with open(OUTPUT_DIR / "metro_lines.geojson", "w", encoding="utf-8") as f:
+        json.dump(lines, f, ensure_ascii=False, separators=(",", ":"))
+    print("metro_lines.geojson: " + ", ".join(
+        f"line {l['properties']['line']} {l['properties']['colour']} ({len(l['geometry']['coordinates'])} pieces)"
+        for l in lines["features"]))
+
     print(f"holidays: {copy_holidays()}")
     print(f"Wrote {OUTPUT_DIR.relative_to(ROOT)}")
 

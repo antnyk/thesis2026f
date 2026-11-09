@@ -1,0 +1,108 @@
+/* Leaflet's popup frame: less inner margin, the cards bring their own spacing */
+.station-popup-frame .leaflet-popup-content {
+  margin: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Cards side by side (a transfer station has two) */
+.station-popup {
+  display: flex;
+  gap: 10px;
+}
+
+.station-card {
+  width: 270px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--text);
+}
+
+/* The line colour at the top */
+.station-card__strip {
+  padding: 6px 10px;
+  font-weight: 600;
+}
+
+.station-card__body {
+  padding: 8px 10px 10px;
+}
+
+.station-card__name {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.station-card__name-en {
+  font-size: 14px;
+}
+
+.station-card__muted {
+  color: var(--muted);
+}
+
+.station-card__error {
+  color: #b91c1c;
+}
+
+.station-card__chart {
+  margin: 10px 0 8px;
+  /* The chart's height, so the card doesn't jump when the data arrives */
+  min-height: 150px;
+}
+
+/* Reserves its line even when empty, so both cards of a transfer station stay the same height */
+.station-card__holiday {
+  min-height: 1.4em;
+  font-weight: 600;
+}
+
+.hour-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hour-chart__label {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+/* Usual = outline, Predicted = filled, Now = the triangle under the current hour */
+.hour-chart__key {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hour-chart__key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hour-chart__swatch {
+  display: inline-block;
+  width: 9px;
+  height: 12px;
+}
+
+.hour-chart__swatch--usual {
+  border: 1px solid #111827;
+}
+
+.hour-chart__swatch--current {
+  background: #6b7280;
+}
+
+.hour-chart__now {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 7px solid #111827;
+}
