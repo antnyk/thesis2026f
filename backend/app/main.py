@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import date as Date
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -69,9 +69,19 @@ def check_date(predictor, day):
 def health(request: Request):
     return {"status": "ok", "model": request.app.state.predictor.model_name}
 
+# Stations and lines only change when a new image is deployed, so the browser may keep them for a day
+STATIC_CACHE = "public, max-age=86400"
+
 @app.get("/stations", response_model=list[Station])
-def stations(request: Request):
+def stations(request: Request, response: Response):
+    response.headers["Cache-Control"] = STATIC_CACHE
     return request.app.state.predictor.stations.to_dict("records")
+
+@app.get("/lines")
+def lines(request: Request, response: Response):
+    """The metro lines as GeoJSON for the map: one feature per line, with its colour in "colour"."""
+    response.headers["Cache-Control"] = STATIC_CACHE
+    return request.app.state.predictor.lines
 
 @app.get("/predict", response_model=StationDay)
 def predict(request: Request, station_id: int, date: Date):

@@ -1,0 +1,33 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  /* dvh follows the phone's address bar, 100vh would push the footer under it */
+  height: 100dvh;
+}
+
+.map {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Station icons scale with the zoom level (MarkerScale.tsx sets --marker-scale).
+   Scaled from the middle, so the icon stays centred on the station */
+.station-icon svg {
+  transform: scale(var(--marker-scale, 1));
+  transform-origin: center;
+  transition: transform 0.2s ease;
+}
+
+/* Transfer stations have their own scale, smaller when zoomed all the way out */
+.station-icon--transfer svg {
+  transform: scale(var(--transfer-scale, var(--marker-scale, 1)));
+}
+
+.footer {
+  flex: none;
+  padding: 8px 16px;
+  font-size: 14px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}

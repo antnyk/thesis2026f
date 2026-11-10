@@ -46,6 +46,9 @@ class Predictor:
 
         self.stations = pd.read_csv(data_dir / "stations.csv")
         self.station_ids = set(self.stations["station_id"])
+        # The line routes for the map, GeoJSON as is (made by build_backend_data.py from OpenStreetMap)
+        with open(data_dir / "metro_lines.geojson", encoding="utf-8") as f:
+            self.lines = json.load(f)
         self.usual = pd.read_csv(data_dir / "usual.csv").set_index(["station_id", "dayofweek", "hour"])["usual"]
         # One row per day over the months the holiday file covers
         self.holidays = load_holidays(data_dir)
