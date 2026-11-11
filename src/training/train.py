@@ -13,6 +13,7 @@ MODEL_DIR = ROOT / 'models'
 sys.path.append(str(ROOT / 'src' / 'processing'))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features
+from baseball_data import load_games, add_game_features
 from features import FEATURES as features, TARGET as target, CATEGORICAL, createFeatures
 
 evalMetrics = ['rmse']
@@ -64,6 +65,7 @@ def main():
     df = clean_metro(load_metro(ROOT / 'data' / 'raw' / 'stationsUsage'))
     hdf = load_holidays(ROOT / 'data' / 'raw' / 'holidays')
     df = add_holiday_features(df, hdf)
+    df = add_game_features(df, *load_games(ROOT / 'data' / 'raw' / 'baseball'))
     df = createFeatures(df)
 
     # Sorted by datetime so the validation split is the latest part of the training data

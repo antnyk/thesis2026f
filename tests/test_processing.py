@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from baseball_data import add_game_features
 from busyness import LIMITS, MIN_USUAL, busyness_label
 from features import createFeatures
 from holiday_data import _split_lunar, load_holidays
@@ -85,7 +86,7 @@ def test_holiday_file_2026():
 
 def test_calendar_features():
     df = pd.DataFrame({"datetime": [pd.Timestamp("2026-11-10 08:00")], "station_id": [1350],
-                       "is_holiday": [False], "holiday_name": [""]})
+                       "is_holiday": [False], "holiday_name": [""], "game_offset": [np.nan], "game_type": [""]})
     out = createFeatures(df)
     assert (out["hour"][0], out["dayofweek"][0], out["month"][0]) == (8, 1, 11)  # Tuesday = 1
 
@@ -95,3 +96,40 @@ def test_unknown_category_becomes_missing():
     with pytest.warns(UserWarning, match="never saw"):
         out = createFeatures(df, {"station_id": [1350], "holiday_name": [""]})
     assert out["station_id"].isna().tolist() == [False, True]
+
+def test_old_model_without_game_columns():
+    # A model trained before the game features: its meta has no game_type, and the table has no game columns
+    df = pd.DataFrame({"datetime": [pd.Timestamp("2026-11-10 08:00")], "station_id": [1350],
+                       "is_holiday": [False], "holiday_name": [""]})
+    out = createFeatures(df, {"station_id": [1350], "holiday_name": [""]})
+    assert out["station_id"].tolist() == [1350]
+
+# --- baseball games --------------------------------------------------------------------------
+
+GAMES = pd.DataFrame({"date": pd.to_datetime(["2025-04-08", "2025-05-10", "2025-05-10"]),
+                      "start": [18.5, 14.0, 18.5], "game_type": ["regular", "regular", "regular"]})
+COVERED_UNTIL = pd.Timestamp("2025-12-31")
+
+def hours(day, hs):
+    return pd.DataFrame({"datetime": [pd.Timestamp(day) + pd.Timedelta(hours=h) for h in hs]})
+
+def test_game_offset_is_from_the_middle_of_the_hour():
+    # 18:30 game: 17:00-18:00 is an hour before, 21:00-22:00 three hours after
+    out = add_game_features(hours("2025-04-08", [17, 21]), GAMES, COVERED_UNTIL)
+    assert out["game_offset"].tolist() == [-1.0, 3.0]
+    assert out["game_type"].tolist() == ["regular", "regular"]
+
+def test_no_game_day():
+    out = add_game_features(hours("2025-04-09", [18]), GAMES, COVERED_UNTIL)
+    assert out["game_offset"].isna().all() and out["game_type"].tolist() == [""]
+
+def test_doubleheader_takes_the_nearer_game():
+    # 14:00 and 18:30 games: 15:00-16:00 belongs to the first, 19:00-20:00 to the second, no duplicate rows
+    out = add_game_features(hours("2025-05-10", [15, 19]), GAMES, COVERED_UNTIL)
+    assert out["game_offset"].tolist() == [1.5, 1.0]
+    assert len(out) == 2
+
+def test_days_after_the_schedule_warn():
+    with pytest.warns(UserWarning, match="No baseball schedule"):
+        out = add_game_features(hours("2026-04-08", [18]), GAMES, COVERED_UNTIL)
+    assert out["game_offset"].isna().all()
