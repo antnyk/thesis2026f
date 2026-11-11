@@ -36,16 +36,23 @@ class StationPrediction(BaseModel):
     usual: float | None
     label: Label
 
+class Game(BaseModel):
+    # A Samsung Lions home game in Daegu that day
+    type: Literal["preseason", "regular", "postseason"]
+    start: str  # "18:30", Korean time
+
 class StationDay(BaseModel):
     station_id: int
     date: Date
     holiday: str | None
+    game: Game | None
     hours: list[HourPrediction]
 
 class NetworkHour(BaseModel):
     date: Date
     hour: int
     holiday: str | None
+    game: Game | None
     stations: list[StationPrediction]
 
 @asynccontextmanager
@@ -91,7 +98,8 @@ def predict(request: Request, station_id: int, date: Date):
         raise HTTPException(404, f"Unknown station_id {station_id}, see /stations")
     check_date(p, date)
     hours = p.records(p.predict([station_id], date))
-    return {"station_id": station_id, "date": date, "holiday": p.holiday_name(date), "hours": hours}
+    return {"station_id": station_id, "date": date, "holiday": p.holiday_name(date), "game": p.game(date),
+            "hours": hours}
 
 @app.get("/network", response_model=NetworkHour)
 def network(request: Request, date: Date, hour: int = Query(ge=5, le=23)):
@@ -99,4 +107,5 @@ def network(request: Request, date: Date, hour: int = Query(ge=5, le=23)):
     p = request.app.state.predictor
     check_date(p, date)
     stations = p.records(p.predict(sorted(p.station_ids), date, hours=[hour]))
-    return {"date": date, "hour": hour, "holiday": p.holiday_name(date), "stations": stations}
+    return {"date": date, "hour": hour, "holiday": p.holiday_name(date), "game": p.game(date),
+            "stations": stations}

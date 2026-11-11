@@ -187,6 +187,7 @@ Model file: `{path.name}`
 Features: {', '.join(meta['features'])}
 Trained on {meta['trainStart']} .. {meta['testStart']} (exclusive), tested from {meta['testStart']}
 Best params: {meta['bestParams']}, rounds: {meta['bestRound']}, validation RMSE: {meta['validRMSE']:.2f}
+Game-hour year decay: {f"{meta['yearDecay']:.2f}" if 'yearDecay' in meta else 'none (all years equal)'}
 
 ## Test results
 

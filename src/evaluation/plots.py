@@ -28,6 +28,15 @@ plt.rcParams['font.family'] = ['DejaVu Sans', 'Noto Sans CJK KR']
 # Grid lines behind the bars, not on top of them
 plt.rcParams['axes.axisbelow'] = True
 
+def stampModel(fig, text):
+    # Model name small and light under the plot's bottom right corner, below the tick labels, so a figure
+    # can always be traced to its model. Tied to the plot area (the last axes), not the figure edge,
+    # so it doesn't widen the saved image
+    # Below the x axis title if there is one, so a long name can't run over it
+    ax = fig.axes[-1]
+    ax.annotate(text, xy=(1, 0), xycoords='axes fraction', xytext=(0, -32 if ax.get_xlabel() else -20),
+                textcoords='offset points', ha='right', va='top', fontsize=7, color='grey', alpha=0.7)
+
 def thousands(ax):
     ax.yaxis.set_major_formatter(lambda x, _: f"{x / 1000:.0f}k")
 
@@ -195,6 +204,7 @@ def main():
     saved = []
     for name, fig in figures.items():
         out = FIGURES_DIR / f'{path.stem}_{name}.png'
+        stampModel(fig, path.stem)
         fig.savefig(out, dpi=150, bbox_inches='tight')
         saved.append((fig.axes[0].get_title(), out))
         plt.close(fig)

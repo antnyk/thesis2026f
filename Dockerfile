@@ -3,7 +3,7 @@ FROM python:3.13-slim
 
 # Which model goes into the image: docker build --build-arg MODEL=xgb_metro_... .
 # Also allow the same model in .dockerignore
-ARG MODEL=xgb_metro_20261104_062850
+ARG MODEL=xgb_metro_20261111_054547
 
 # No .pyc files, and logs go straight to Cloud Run's log view
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -21,7 +21,8 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # The shared code, the same files training and evaluation use
-COPY src/processing/features.py src/processing/busyness.py src/processing/holiday_data.py processing/
+COPY src/processing/features.py src/processing/busyness.py src/processing/holiday_data.py \
+     src/processing/baseball_data.py processing/
 # The model and its meta file
 COPY models/${MODEL}.ubj models/${MODEL}_meta.json model/
 # The API code and its data tables
