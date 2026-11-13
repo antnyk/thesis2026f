@@ -1,4 +1,4 @@
-import type { Station } from '../api'
+import type { Game, Station } from '../api'
 import { useStationDay } from '../hooks/useStationDay'
 import { LINE_COLORS } from '../styles/colors'
 import { HourChart } from './HourChart'
@@ -19,7 +19,16 @@ function weekday(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
 }
 
-// One line's card: line colour strip, name, number, the day's hourly chart, date and holiday
+// 수성알파시티, next to Daegu Samsung Lions Park: the only station that shows the day's home game
+const BALLPARK_STATION = 2380
+
+// "Samsung Lions home game 18:30", the season part only when it isn't the regular season
+function gameText(game: Game) {
+  const season = game.type === 'regular' ? '' : ` (${game.type})`
+  return `⚾ Samsung Lions home game ${game.start}${season}`
+}
+
+// One line's card: line colour strip, name, number, the day's hourly chart, date, holiday and game
 function StationCard({ station, date, hour }: { station: Station; date: string; hour: number }) {
   const day = useStationDay(station.station_id, date)
 
@@ -37,12 +46,19 @@ function StationCard({ station, date, hour }: { station: Station; date: string; 
         <div className="station-card__chart">
           {day.status === 'loading' && <div className="station-card__muted">Loading predictions…</div>}
           {day.status === 'error' && <div className="station-card__error">{day.message}</div>}
-          {day.status === 'ready' && <HourChart hours={day.day.hours} currentHour={hour} />}
+          {day.status === 'ready' && (
+            <HourChart hours={day.day.hours} currentHour={hour}
+              title={`${station.name_ko} · ${station.line}호선 · ${date} (${weekday(date)})`} />
+          )}
         </div>
 
         <div>{date} ({weekday(date)})</div>
         {/* The holiday's name, empty on an ordinary day */}
         <div className="station-card__holiday">{day.status === 'ready' ? day.day.holiday ?? '' : ''}</div>
+        {/* A home game that day, only at the ballpark's station */}
+        {station.station_id === BALLPARK_STATION && day.status === 'ready' && day.day.game && (
+          <div className="station-card__game">{gameText(day.day.game)}</div>
+        )}
       </div>
     </div>
   )

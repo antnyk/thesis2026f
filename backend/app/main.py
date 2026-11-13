@@ -74,7 +74,10 @@ def check_date(predictor, day):
 
 @app.get("/health")
 def health(request: Request):
-    return {"status": "ok", "model": request.app.state.predictor.model_name}
+    p = request.app.state.predictor
+    # odds_api: whether coming games are fetched from The Odds API (ODDS_API_KEY set) and how many it lists
+    return {"status": "ok", "model": p.model_name,
+            "odds_api": {"enabled": p.upcoming.enabled, "games": len(p.upcoming.games())}}
 
 # Stations and lines only change when a new image is deployed, so the browser may keep them for a day
 STATIC_CACHE = "public, max-age=86400"

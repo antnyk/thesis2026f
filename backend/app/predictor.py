@@ -24,7 +24,8 @@ sys.path.append(os.environ.get("PROCESSING_DIR", str(REPO_ROOT / "src" / "proces
 from features import createFeatures
 from busyness import busyness_label
 from holiday_data import load_holidays, add_holiday_features
-from baseball_data import load_games, add_game_features
+from baseball_data import GAMES_FILE, load_games, add_game_features
+from .upcoming import UpcomingGames, merge_games
 
 # The metro runs 05:00-24:00, the data has hours 5..23
 HOURS = list(range(5, 24))
@@ -58,7 +59,16 @@ class Predictor:
         self.first_day = self.holidays["date"].min().date()
         self.last_day = self.holidays["date"].max().date()
         # Samsung home games in Daegu, the coming ones too (they have no score yet); cancelled ones are left out
-        self.games, self.games_until = load_games(data_dir, include_scheduled=True)
+        self.schedule, self.games_until = load_games(data_dir, include_scheduled=True)
+        # Every day the hand-copied schedule has, Pohang and cancelled games too: on these days it wins
+        self.schedule_days = set(pd.read_csv(Path(data_dir) / GAMES_FILE, parse_dates=["date"])["date"])
+        # Coming games from The Odds API for the days after the schedule (ODDS_API_KEY, optional)
+        self.upcoming = UpcomingGames()
+
+    @property
+    def games(self):
+        # The schedule plus The Odds API's coming games, refreshed every few hours
+        return merge_games(self.schedule, self.schedule_days, self.upcoming.games())
 
     @property
     def model_name(self):
@@ -77,7 +87,8 @@ class Predictor:
 
     def game(self, day):
         # The day's Samsung home game in Daegu as {"type", "start"}, None without one. A doubleheader shows the first
-        games = self.games[self.games["date"] == pd.Timestamp(day)].sort_values("start")
+        games = self.games
+        games = games[games["date"] == pd.Timestamp(day)].sort_values("start")
         if games.empty:
             return None
         return {"type": games["game_type"].iloc[0], "start": games["start_kst"].iloc[0]}

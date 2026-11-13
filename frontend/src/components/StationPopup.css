@@ -59,6 +59,10 @@
   font-weight: 600;
 }
 
+.station-card__game {
+  color: var(--muted);
+}
+
 .hour-chart svg {
   display: block;
   width: 100%;
@@ -68,6 +72,21 @@
 .hour-chart__label {
   font-size: 9px;
   fill: var(--muted);
+}
+
+/* In the enlarged chart the hour numbers are a bit bigger (SVG units, the chart is 640 wide) */
+.hour-chart--large .hour-chart__label {
+  font-size: 11px;
+}
+
+.hour-chart--large .hour-chart__key {
+  font-size: 13px;
+}
+
+/* The short marks between the bars, at every full hour */
+.hour-chart__tick {
+  stroke: var(--muted);
+  stroke-width: 1;
 }
 
 /* Usual = outline, Predicted = filled, Now = the triangle under the current hour */
@@ -105,4 +124,85 @@
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
   border-bottom: 7px solid #111827;
+}
+
+/* The small chart is a button: clicking it opens the enlarged chart */
+.hour-chart__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: 4px;
+}
+
+.hour-chart__open:hover,
+.hour-chart__open:focus-visible {
+  outline: 1px solid var(--border);
+  outline-offset: 2px;
+}
+
+/* The enlarged chart over the whole map, above Leaflet's panes and controls */
+.chart-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 24, 39, 0.45);
+}
+
+.chart-modal__panel {
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 14px 16px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.chart-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* The day's numbers in the title row, between the title and ×; wraps under the title on a narrow screen */
+.chart-modal__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.chart-modal__stats strong {
+  color: var(--text);
+}
+
+.chart-modal__close {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chart-modal__close:hover {
+  color: var(--text);
 }
