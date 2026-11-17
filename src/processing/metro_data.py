@@ -38,7 +38,7 @@ ANSIM_FROM = "2024-12-21"
 # From 2025-11 the open data files file these four stations under the wrong station on the 2nd and 20th of
 # every month: on the 20th each has the next station's numbers (안심 has 한의대's, ..., 하양 has 안심's),
 # on the 2nd the previous station's. The sum of the four is right. Still there in the 2026-08 file.
-# Dropped rather than rotated back, so this stays right if the provider fixes the files (notebooks/dataframe_check.ipynb)
+# Dropped rather than rotated back, so this stays right if the provider fixes the files (notebooks/data/dataframe_check.ipynb)
 ROTATED_STATIONS = [1460, 1470, 1480, 1490] # 안심, 대구한의대병원, 부호, 하양
 ROTATED_FROM = "2025-11-01"
 ROTATED_DAYS = [2, 20]
