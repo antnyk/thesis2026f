@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 LABELS = {"less", "usual", "busier"}
 ORDINARY_DAY = "2026-11-10"  # Tuesday, no holiday
 CHUSEOK = "2026-09-25"
+GAME_DAY = "2026-04-10"  # Friday, Samsung home game in Daegu at 18:30
 DONGDAEGU = 1350
 
 def test_health(client):
@@ -52,6 +53,17 @@ def test_predict_one_day(client):
 def test_holiday_name(client):
     body = client.get("/predict", params={"station_id": DONGDAEGU, "date": CHUSEOK}).json()
     assert body["holiday"] == "추석"
+
+def test_game(client):
+    body = client.get("/predict", params={"station_id": DONGDAEGU, "date": GAME_DAY}).json()
+    assert body["game"] == {"type": "regular", "start": "18:30"}
+    assert client.get("/predict", params={"station_id": DONGDAEGU, "date": ORDINARY_DAY}).json()["game"] is None
+    assert client.get("/network", params={"date": GAME_DAY, "hour": 21}).json()["game"]["start"] == "18:30"
+
+def test_game_evening_is_busier(client):
+    # 수성알파시티 (2380) next to the ballpark: the evening crowd after an 18:30 game is well above usual
+    hours = client.get("/predict", params={"station_id": 2380, "date": GAME_DAY}).json()["hours"]
+    assert next(h for h in hours if h["hour"] == 21)["label"] == "busier"
 
 def test_network(client):
     r = client.get("/network", params={"date": ORDINARY_DAY, "hour": 8})
@@ -103,9 +115,9 @@ def test_same_predictions_as_evaluation(client):
     predictor = client.app.state.predictor
     model, meta = metrics.loadModel(predictor.model_path)
     _, test = metrics.loadData(meta)
-    # An ordinary day, 추석, a baseball holiday at 대공원, New Year's Day at 용지
+    # An ordinary day, 추석, a baseball holiday at 수성알파시티, New Year's Day at 용지, an 18:30 game evening
     for station_id, day in [(1350, date(2026, 3, 10)), (1350, date(2026, 9, 25)),
-                            (2380, date(2026, 5, 5)), (3410, date(2026, 1, 1))]:
+                            (2380, date(2026, 5, 5)), (3410, date(2026, 1, 1)), (2380, date(2026, 4, 10))]:
         rows = test[(test["station_id"].astype(int) == station_id) & (test["datetime"].dt.date == day)]
         expected = model.predict(rows[meta["features"]])
         api = predictor.predict([station_id], day, hours=rows["datetime"].dt.hour.tolist())["predicted"].to_numpy()

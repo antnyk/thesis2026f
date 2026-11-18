@@ -6,3 +6,5 @@ __pycache__/
 .ipynb_checkpoints/
 /models/*
 !/models/README.md
+# Copied by hand from koreabaseball.com (its terms forbid redistributing), made by build_backend_data.py
+/backend/app/data/samsung_home_games.csv

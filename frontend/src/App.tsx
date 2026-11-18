@@ -12,6 +12,7 @@ import { toMapStations } from './stations'
 import { LINE_COLORS } from './styles/colors'
 import type { StationState } from './styles/colors'
 import { FIRST_HOUR } from './time'
+import type { KoreaHour } from './time'
 import './App.css'
 
 // Daegu metro area with some margin
@@ -19,10 +20,16 @@ const DAEGU_BOUNDS = new LatLngBounds([35.70, 128.28], [36.09, 128.92])
 
 const pad = (hour: number) => String(hour).padStart(2, '0')
 
-function App() {
+type AppProps = {
+  // A fixed hour instead of the clock, for the demo page (demo.html). The real page leaves it out
+  at?: KoreaHour
+}
+
+function App({ at }: AppProps) {
   const stations = useStations()
   const lines = useLines()
-  const { date, hour } = useKoreaHour()
+  const now = useKoreaHour()
+  const { date, hour } = at ?? now
   const network = useNetwork(date, hour)
 
   // Transfer stations merged into one marker, recomputed only when the stations change

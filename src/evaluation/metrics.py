@@ -15,6 +15,7 @@ REPORTS_DIR = ROOT / 'reports'
 sys.path.append(str(ROOT / 'src' / 'processing'))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features
+from baseball_data import load_games, add_game_features
 from features import createFeatures
 from busyness import build_usual, busyness_label, LIMITS, LABELS, MIN_USUAL
 
@@ -40,6 +41,8 @@ def loadModel(path):
 def loadData(meta):
     df = clean_metro(load_metro(ROOT / 'data' / 'raw' / 'stationsUsage'))
     df = add_holiday_features(df, load_holidays(ROOT / 'data' / 'raw' / 'holidays'))
+    # Older models don't use these columns, they only pick meta['features']
+    df = add_game_features(df, *load_games(ROOT / 'data' / 'raw' / 'baseball'))
     # Same categories as in training, otherwise the category codes don't match the model
     df = createFeatures(df, meta['categories'])
     # Training years are only needed for the baseline
@@ -65,6 +68,14 @@ def worstDays(test, pred, target, n=10):
              .agg(actual=(target, 'sum'), predicted=('prediction', 'sum'), holiday=('holiday_name', 'first')))
     daily['errorPct'] = (daily['predicted'] - daily['actual']) / daily['actual'] * 100
     daily['weekday'] = pd.to_datetime(daily.index).day_name()
+    # Samsung home game in Daegu that day (played games only, the same the model sees): type and start time.
+    # start = middle of the hour - offset; on a doubleheader day the first game
+    games = test[test['game_type'].astype(str) != '']
+    start = games['datetime'].dt.hour + 0.5 - games['game_offset']
+    games = games.assign(start=start).groupby(games['datetime'].dt.date).agg(
+        gameType=('game_type', 'first'), start=('start', 'min'))
+    gameText = games['gameType'].astype(str) + ' ' + games['start'].map(lambda h: f"{int(h):02d}:{round(h % 1 * 60):02d}")
+    daily['game'] = gameText.reindex(daily.index).fillna('')
     worst = daily.reindex(daily['errorPct'].abs().sort_values(ascending=False).index).head(n)
     return worst.rename_axis('date').reset_index()
 
@@ -165,7 +176,7 @@ verification: n(x_i, y_j) = station-hours with predicted label i and actual labe
 
 def makeReport(path, meta, modelScores, baseScores, worst, labels):
     # Markdown so the report reads as a formatted page on GitHub and in VS Code
-    rows = [f"| {r.date} | {r.weekday} | {r.holiday if pd.notna(r.holiday) else ''} "
+    rows = [f"| {r.date} | {r.weekday} | {r.holiday if pd.notna(r.holiday) else ''} | {r.game} "
             f"| {r.actual:,.0f} | {r.predicted:,.0f} | {r.errorPct:+.1f} |"
             for r in worst.itertuples()]
     # How much smaller the model's error is than the baseline's
@@ -176,6 +187,7 @@ Model file: `{path.name}`
 Features: {', '.join(meta['features'])}
 Trained on {meta['trainStart']} .. {meta['testStart']} (exclusive), tested from {meta['testStart']}
 Best params: {meta['bestParams']}, rounds: {meta['bestRound']}, validation RMSE: {meta['validRMSE']:.2f}
+Game-hour year decay: {f"{meta['yearDecay']:.2f}" if 'yearDecay' in meta else 'none (all years equal)'}
 
 ## Test results
 
@@ -189,10 +201,11 @@ Baseline: average ridership for the same station, hour and weekday in the traini
 
 ## Worst predicted days
 
-All stations combined, sorted by the size of the error in percent.
+All stations combined, sorted by the size of the error in percent. Baseball game: a played Samsung home game
+in Daegu that day, its type and start time.
 
-| Date | Weekday | Holiday | Actual | Predicted | Error % |
-|---|---|---|---|---|---|
+| Date | Weekday | Holiday | Baseball game | Actual | Predicted | Error % |
+|---|---|---|---|---|---|---|
 """ + '\n'.join(rows) + '\n\n' + labels
 
 def main():

@@ -49,10 +49,17 @@ export type HourPrediction = {
   label: BusynessLabel
 }
 
+// A Samsung Lions home game in Daegu that day (the ballpark is next to 수성알파시티)
+export type Game = {
+  type: 'preseason' | 'regular' | 'postseason'
+  start: string // "18:30", Korean time
+}
+
 export type StationDay = {
   station_id: number
   date: string
   holiday: string | null
+  game: Game | null
   hours: HourPrediction[]
 }
 
@@ -60,6 +67,7 @@ export type NetworkHour = {
   date: string
   hour: number
   holiday: string | null
+  game: Game | null
   stations: StationPrediction[]
 }
 

@@ -1,8 +1,10 @@
-"""Build the small static tables the backend API needs: stations.csv, usual.csv, metro_lines.geojson
-and the holiday file.
+"""Build the small static tables the backend API needs: stations.csv, usual.csv, metro_lines.geojson,
+the holiday file and the baseball game list.
 
-Run src/data/fetch_station_coords.py and src/data/fetch_metro_lines.py first, they download the
-station coordinates and the line routes from OpenStreetMap.
+Run src/fetch/fetch_station_coords.py and src/fetch/fetch_metro_lines.py first, they download the
+station coordinates and the line routes from OpenStreetMap, and src/processing/parse_kbo_schedule.py
+for the game list. The game list is copied by hand from koreabaseball.com, so its copy in the backend
+is kept out of git like the raw data.
 """
 import json
 import shutil
@@ -15,11 +17,13 @@ ROOT = Path(__file__).resolve().parents[2]  # src/processing/ -> project root
 sys.path.append(str(ROOT / "src" / "processing"))
 from metro_data import load_metro, clean_metro
 from holiday_data import load_holidays, add_holiday_features, _coverage_from_filename
+from baseball_data import GAMES_FILE, load_games, add_game_features
 from busyness import build_usual
 
 OSM_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_stations.json"
 OSM_LINES_PATH = ROOT / "data" / "raw" / "stationReference" / "osm_daegu_lines.json"
 HOLIDAY_DIR = ROOT / "data" / "raw" / "holidays"
+BASEBALL_DIR = ROOT / "data" / "raw" / "baseball"
 OUTPUT_DIR = ROOT / "backend" / "app" / "data"
 
 OPERATOR = "대구교통공사"
@@ -114,6 +118,8 @@ def main():
     df = clean_metro(load_metro(ROOT / "data" / "raw" / "stationsUsage"))
     df = add_holiday_features(df, load_holidays(HOLIDAY_DIR))
     df = df[df["datetime"] >= "2023-01-01"]
+    # Played games only: usual leaves out the days a game was actually played
+    df = add_game_features(df, *load_games(BASEBALL_DIR))
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     stations = build_stations(df, load_osm_stations(OSM_PATH))
@@ -132,6 +138,9 @@ def main():
         for l in lines["features"]))
 
     print(f"holidays: {copy_holidays()}")
+    # The whole list, coming games included: the API needs them for future days (not in git, see .gitignore)
+    shutil.copy2(BASEBALL_DIR / GAMES_FILE, OUTPUT_DIR / GAMES_FILE)
+    print(f"baseball games: {GAMES_FILE}")
     print(f"Wrote {OUTPUT_DIR.relative_to(ROOT)}")
 
 
