@@ -19,6 +19,11 @@ function weekday(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
 }
 
+// "명덕 / Myeongdeok", same as the station search; only the Korean name if there is no English one
+function stationName(station: Station) {
+  return station.name_en ? `${station.name_ko} / ${station.name_en}` : station.name_ko
+}
+
 // 수성알파시티, next to Daegu Samsung Lions Park: the only station that shows the day's home game
 const BALLPARK_STATION = 2380
 
@@ -48,7 +53,7 @@ function StationCard({ station, date, hour }: { station: Station; date: string; 
           {day.status === 'error' && <div className="station-card__error">{day.message}</div>}
           {day.status === 'ready' && (
             <HourChart hours={day.day.hours} currentHour={hour}
-              title={`${station.name_ko} · ${station.line}호선 · ${date} (${weekday(date)})`} />
+              title={`${stationName(station)} · ${station.line}호선 · ${date} (${weekday(date)})`} />
           )}
         </div>
 
