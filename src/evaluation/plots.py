@@ -78,7 +78,7 @@ def dailyError(test, pred, target):
 
     fig, ax = plt.subplots(figsize=(12, 4))
     ax.bar(daily.index[~isHoliday], daily.loc[~isHoliday, 'errorPct'], color='blue', label="Tavallinen päivä")
-    ax.bar(daily.index[isHoliday], daily.loc[isHoliday, 'errorPct'], color='red', label="Pyhäpäivä")
+    ax.bar(daily.index[isHoliday], daily.loc[isHoliday, 'errorPct'], color='red', label="Vapaapäivä")
     ax.axhline(0, color='black', linewidth=0.8)
 
     # Dates on the 1st and 15th of each month
@@ -94,8 +94,8 @@ def groupRMSE(test, pred, basePred, target, key):
     # RMSE of each group over the whole test period, the same metric that chose the model in training
     sq = pd.DataFrame({key: test[key].to_numpy(),
                        'Malli': (test[target].to_numpy() - pred) ** 2,
-                       'Vertailutaso': (test[target].to_numpy() - basePred) ** 2})
-    return sq.groupby(key, observed=True)[['Malli', 'Vertailutaso']].mean() ** 0.5
+                       'Perustaso': (test[target].to_numpy() - basePred) ** 2})
+    return sq.groupby(key, observed=True)[['Malli', 'Perustaso']].mean() ** 0.5
 
 def period(test):
     return f"{test['datetime'].min():%d.%m.} – {test['datetime'].max():%d.%m.%Y}"
@@ -113,17 +113,28 @@ def rmseByHour(test, pred, basePred, target):
     ax.grid()
     return fig
 
-def rmseByStation(test, pred, basePred, target, n=15):
-    # 5: the hardest stations for the model
-    byStation = groupRMSE(test, pred, basePred, target, 'station_id').nlargest(n, 'Malli')
+def groupMAE(test, pred, basePred, target, key):
+    # MAE of each group: every error counts the same, so a few huge misses weigh less than in RMSE
+    ab = pd.DataFrame({key: test[key].to_numpy(),
+                       'Malli': np.abs(test[target].to_numpy() - pred),
+                       'Perustaso': np.abs(test[target].to_numpy() - basePred)})
+    return ab.groupby(key, observed=True)[['Malli', 'Perustaso']].mean()
+
+def rmseByStation(test, pred, basePred, target, n=10):
+    # 5: the hardest stations for the model by RMSE, with MAE next to it. RMSE much above MAE = a few big misses
+    rmse = groupRMSE(test, pred, basePred, target, 'station_id').nlargest(n, 'Malli')
+    mae = groupMAE(test, pred, basePred, target, 'station_id').loc[rmse.index]
+    byStation = pd.DataFrame({"Malli, RMSE": rmse['Malli'], "Malli, MAE": mae['Malli'],
+                              "Perustaso, RMSE": rmse['Perustaso'], "Perustaso, MAE": mae['Perustaso']})
     dataNames = test.drop_duplicates('station_id').set_index('station_id')['station_name']
     byStation.index, renamed = stationLabels(byStation.index, dataNames)
 
-    fig, ax = plt.subplots(figsize=(12, 6))
-    byStation.plot.barh(ax=ax, color=['red', 'gray'])
+    fig, ax = plt.subplots(figsize=(12, 7))
+    # The model in reds and the baseline in greys, MAE the lighter shade of each
+    byStation.plot.barh(ax=ax, color=['red', '#ff9999', 'gray', '#cccccc'], width=0.8)
     ax.invert_yaxis()  # worst at the top
-    ax.set_title(f"RMSE, {n} vaikeinta asemaa, {period(test)}")
-    ax.set_xlabel("RMSE (nousut + poistumiset per tunti)")
+    ax.set_title(f"RMSE ja MAE, {n} vaikeinta asemaa (RMSE:n mukaan), {period(test)}")
+    ax.set_xlabel("Virhe (nousut + poistumiset per tunti)")
     ax.legend(loc="lower right")
     ax.grid()
     if renamed:
@@ -195,7 +206,7 @@ def ratioHistogram(trainPart, test, pred, target, testStart, holidays):
     ax.text(LIMITS[0], ax.get_ylim()[1] * 0.95, "vähemmän  ", ha='right', va='top')
     ax.text(LIMITS[1], ax.get_ylim()[1] * 0.95, "  vilkkaampi", ha='left', va='top')
 
-    days = "pyhäpäivät" if holidays else "tavalliset päivät"
+    days = "vapaapäivät" if holidays else "tavalliset päivät"
     ax.set_title(f"Matkustajat suhteessa tavalliseen, {days}, {period(test)}")
     ax.set_xlabel("Matkustajat / tavallinen (sama asema, viikonpäivä ja tunti)")
     ax.set_ylabel("% asema-tunneista")
