@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]  # src/evaluation/ -> project root
 REPORTS_DIR = ROOT / 'reports'
 FIGURES_DIR = REPORTS_DIR / 'figures'
 FIGURES_HEADING = '## Figures'
+# Station names today, Korean and romanised (built by src/processing/build_backend_data.py)
+STATIONS_CSV = ROOT / 'backend' / 'app' / 'data' / 'stations.csv'
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from metrics import latestModel, loadModel, loadData, baseline
@@ -76,7 +78,7 @@ def dailyError(test, pred, target):
 
     fig, ax = plt.subplots(figsize=(12, 4))
     ax.bar(daily.index[~isHoliday], daily.loc[~isHoliday, 'errorPct'], color='blue', label="Tavallinen päivä")
-    ax.bar(daily.index[isHoliday], daily.loc[isHoliday, 'errorPct'], color='red', label="Pyhäpäivä")
+    ax.bar(daily.index[isHoliday], daily.loc[isHoliday, 'errorPct'], color='red', label="Vapaapäivä")
     ax.axhline(0, color='black', linewidth=0.8)
 
     # Dates on the 1st and 15th of each month
@@ -92,8 +94,8 @@ def groupRMSE(test, pred, basePred, target, key):
     # RMSE of each group over the whole test period, the same metric that chose the model in training
     sq = pd.DataFrame({key: test[key].to_numpy(),
                        'Malli': (test[target].to_numpy() - pred) ** 2,
-                       'Vertailutaso': (test[target].to_numpy() - basePred) ** 2})
-    return sq.groupby(key, observed=True)[['Malli', 'Vertailutaso']].mean() ** 0.5
+                       'Perustaso': (test[target].to_numpy() - basePred) ** 2})
+    return sq.groupby(key, observed=True)[['Malli', 'Perustaso']].mean() ** 0.5
 
 def period(test):
     return f"{test['datetime'].min():%d.%m.} – {test['datetime'].max():%d.%m.%Y}"
@@ -111,20 +113,59 @@ def rmseByHour(test, pred, basePred, target):
     ax.grid()
     return fig
 
-def rmseByStation(test, pred, basePred, target, n=15):
-    # 5: the hardest stations for the model
-    byStation = groupRMSE(test, pred, basePred, target, 'station_id').nlargest(n, 'Malli')
-    names = test.drop_duplicates('station_id').set_index('station_id')['station_name']
-    byStation.index = [f"{names[s]} ({s})" for s in byStation.index]
+def groupMAE(test, pred, basePred, target, key):
+    # MAE of each group: every error counts the same, so a few huge misses weigh less than in RMSE
+    ab = pd.DataFrame({key: test[key].to_numpy(),
+                       'Malli': np.abs(test[target].to_numpy() - pred),
+                       'Perustaso': np.abs(test[target].to_numpy() - basePred)})
+    return ab.groupby(key, observed=True)[['Malli', 'Perustaso']].mean()
 
-    fig, ax = plt.subplots(figsize=(12, 6))
-    byStation.plot.barh(ax=ax, color=['red', 'gray'])
+def rmseByStation(test, pred, basePred, target, n=10):
+    # 5: the hardest stations for the model by RMSE, with MAE next to it. RMSE much above MAE = a few big misses
+    rmse = groupRMSE(test, pred, basePred, target, 'station_id').nlargest(n, 'Malli')
+    mae = groupMAE(test, pred, basePred, target, 'station_id').loc[rmse.index]
+    byStation = pd.DataFrame({"Malli, RMSE": rmse['Malli'], "Malli, MAE": mae['Malli'],
+                              "Perustaso, RMSE": rmse['Perustaso'], "Perustaso, MAE": mae['Perustaso']})
+    dataNames = test.drop_duplicates('station_id').set_index('station_id')['station_name']
+    byStation.index, renamed = stationLabels(byStation.index, dataNames)
+
+    fig, ax = plt.subplots(figsize=(12, 7))
+    # The model in reds and the baseline in greys, MAE the lighter shade of each
+    byStation.plot.barh(ax=ax, color=['red', '#ff9999', 'gray', '#cccccc'], width=0.8)
     ax.invert_yaxis()  # worst at the top
-    ax.set_title(f"RMSE, {n} vaikeinta asemaa, {period(test)}")
-    ax.set_xlabel("RMSE (nousut + poistumiset per tunti)")
+    ax.set_title(f"RMSE ja MAE, {n} vaikeinta asemaa (RMSE:n mukaan), {period(test)}")
+    ax.set_xlabel("Virhe (nousut + poistumiset per tunti)")
     ax.legend(loc="lower right")
     ax.grid()
+    if renamed:
+        # Under the plot's bottom left corner, on the same line as the model name on the right
+        ax.annotate("* aseman uusi nimi, datassa asema on vanhalla nimellä", xy=(0, 0), xycoords='axes fraction',
+                    xytext=(0, -32), textcoords='offset points', ha='left', va='top', fontsize=9, color='#3d3d3d')
     return fig
+
+def stationLabels(ids, dataNames):
+    # "Suseong Alpha City* (2380)": today's name romanised, from stations.csv (OpenStreetMap). The ridership
+    # data uses the name the station had then, so a '*' marks a station that has been renamed since.
+    # Returns the labels and whether any station got a '*'
+    stations = pd.read_csv(STATIONS_CSV).set_index('station_id')
+
+    def plain(name):
+        # 반월당1 -> 반월당, 동대구역 -> 동대구: the line number and "역" (station) are not a new name
+        return str(name).rstrip('0123456789').removesuffix('역')
+
+    labels, anyRenamed = [], False
+    for s in ids:
+        if s not in stations.index or pd.isna(stations.at[s, 'name_en']):
+            labels.append(f"{dataNames[s]} ({s})")  # no romanised name, the name in the data as before
+            continue
+        renamed = plain(dataNames[s]) != plain(stations.at[s, 'name_ko'])
+        anyRenamed |= renamed
+        # A transfer station's line number from the data name, so the two lines can be told apart: Banwoldang 1
+        name = str(dataNames[s])
+        line = name[len(name.rstrip('0123456789')):]
+        line = f" {line}" if line else ''
+        labels.append(f"{stations.at[s, 'name_en']}{line}{'*' if renamed else ''} ({s})")
+    return labels, anyRenamed
 
 def featureImportance(model):
     # 6: total gain = how much each feature's splits reduced the loss, summed over all trees, as % of the whole
@@ -165,7 +206,7 @@ def ratioHistogram(trainPart, test, pred, target, testStart, holidays):
     ax.text(LIMITS[0], ax.get_ylim()[1] * 0.95, "vähemmän  ", ha='right', va='top')
     ax.text(LIMITS[1], ax.get_ylim()[1] * 0.95, "  vilkkaampi", ha='left', va='top')
 
-    days = "pyhäpäivät" if holidays else "tavalliset päivät"
+    days = "vapaapäivät" if holidays else "tavalliset päivät"
     ax.set_title(f"Matkustajat suhteessa tavalliseen, {days}, {period(test)}")
     ax.set_xlabel("Matkustajat / tavallinen (sama asema, viikonpäivä ja tunti)")
     ax.set_ylabel("% asema-tunneista")
